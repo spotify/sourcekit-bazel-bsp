@@ -22,7 +22,7 @@ import * as vscode from "vscode";
 interface Configuration {
     mnemonic: string;
     platform: String
-    minimumOsVersion: String
+    minimumOsVersion?: String
     cpuArch: String
     sdkName: String
 }
@@ -141,11 +141,11 @@ export async function processGraph(inputUri: vscode.Uri, appsToAlwaysInclude: st
             throw new Error("Configuration not found for dependency target: " + dep.label);
         }
         const platform = config.platform;
-        const minimumOsVersion = config.minimumOsVersion;
+        const platformVersion = config.minimumOsVersion ? platform + "_" + config.minimumOsVersion : platform;
 
         return {
             label: dep.topLevelParent,
-            displayName: dep.label + " (" + platform + "_" + minimumOsVersion + ")",
+            displayName: dep.label + " (" + platformVersion + ")",
             underlyingLabel: dep.label,
             type: "library" as TargetType,
             extraBuildArgs: dep.extraBuildArgs,

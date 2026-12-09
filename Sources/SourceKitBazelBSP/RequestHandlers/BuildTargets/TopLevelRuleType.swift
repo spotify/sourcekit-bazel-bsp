@@ -49,6 +49,7 @@ public enum TopLevelRuleType: String, CaseIterable, ExpressibleByArgument, Senda
     case visionosUnitTest = "visionos_unit_test"
     case visionosUiTest = "visionos_ui_test"
     case visionosBuildTest = "visionos_build_test"
+    case swiftTest = "swift_test"
 
     /// The suffix that is added to the test rule name to get the bundle target name.
     /// e.g. HelloWorldTests -> HelloWorldTests.__internal__.__test_bundle
@@ -67,6 +68,7 @@ public enum TopLevelRuleType: String, CaseIterable, ExpressibleByArgument, Senda
             return "BundleTreeApp"
         case .iosBuildTest, .watchosBuildTest, .macosBuildTest, .tvosBuildTest, .visionosBuildTest: return "TestRunner"
         case .macosCommandLineApplication: return "SignBinary"
+        case .swiftTest: return "SwiftCompile"
         }
     }
 
@@ -112,7 +114,7 @@ public enum TopLevelRuleType: String, CaseIterable, ExpressibleByArgument, Senda
         case .iosBuildTest, .watchosBuildTest, .macosBuildTest, .tvosBuildTest, .visionosBuildTest:
             return 2  // Build tests
         case .iosUnitTest, .iosUiTest, .watchosUnitTest, .watchosUiTest, .macosUnitTest, .macosUiTest,
-            .tvosUnitTest, .tvosUiTest, .visionosUnitTest, .visionosUiTest:
+            .tvosUnitTest, .tvosUiTest, .visionosUnitTest, .visionosUiTest, .swiftTest:
             return 3  // Tests
         case .iosExtension, .watchosExtension, .macosExtension, .tvosExtension, .visionosExtension:
             return 2  // Extensions (lowest priority)

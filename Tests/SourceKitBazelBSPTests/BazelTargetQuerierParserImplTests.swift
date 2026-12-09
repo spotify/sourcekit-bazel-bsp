@@ -17,6 +17,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import BazelProtobufBindings
 import BuildServerProtocol
 import Foundation
 import LanguageServerProtocol
@@ -361,7 +362,7 @@ struct BazelTargetQuerierParserImplTests {
                 ])
         )
 
-        // Verify testTargetToBundleTargetMap - maps test targets to their bundle target URIs
+        // Verify that each test maps to the target that holds its sources.
         // These are the test bundle targets that should have their bundle URIs mapped
         let expectedTestTargets = Set([
             "@@//HelloWorld:HelloWorldTests",
@@ -369,16 +370,16 @@ struct BazelTargetQuerierParserImplTests {
             "@@//HelloWorld:HelloWorldMacTests",
             "@@//HelloWorld:HelloWorldWatchTests",
         ])
-        let actualTestTargets = Set(result.testTargetToBundleTargetMap.keys)
+        let actualTestTargets = Set(result.testTargetToSourcesTargetMap.keys)
         #expect(
             actualTestTargets == expectedTestTargets,
-            "testTargetToBundleTargetMap keys don't match expected test targets"
+            "Test source map keys don't match expected test targets"
         )
 
         // Verify each test target maps to a valid bundle target URI
         for testTarget in expectedTestTargets {
             let bundleTargetUri = try #require(
-                result.testTargetToBundleTargetMap[testTarget],
+                result.testTargetToSourcesTargetMap[testTarget],
                 "Missing bundle target URI for test target: \(testTarget)"
             )
             // The bundle target URI should exist in bspURIsToSrcsMap
@@ -390,14 +391,74 @@ struct BazelTargetQuerierParserImplTests {
 
         // Verify specific bundle target mappings
         // HelloWorldTests should map to a bundle target containing test sources
-        let unitTestBundleUri = try #require(result.testTargetToBundleTargetMap["@@//HelloWorld:HelloWorldTests"])
+        let unitTestBundleUri = try #require(result.testTargetToSourcesTargetMap["@@//HelloWorld:HelloWorldTests"])
         let unitTestSources = try #require(result.bspURIsToSrcsMap[unitTestBundleUri])
         #expect(unitTestSources.sources.contains { $0.uri.stringValue.contains("HelloWorldTests/") })
 
         // HelloWorldE2ETests should map to a bundle target containing E2E test sources
-        let e2eTestBundleUri = try #require(result.testTargetToBundleTargetMap["@@//HelloWorld:HelloWorldE2ETests"])
+        let e2eTestBundleUri = try #require(result.testTargetToSourcesTargetMap["@@//HelloWorld:HelloWorldE2ETests"])
         let e2eTestSources = try #require(result.bspURIsToSrcsMap[e2eTestBundleUri])
         #expect(e2eTestSources.sources.contains { $0.uri.stringValue.contains("HelloWorldE2ETests/") })
+    }
+
+    @Test
+    func discoversSwiftTestSourcesInHostConfiguration() throws {
+        let label = "@@//Tests:ExampleTests"
+        let sourceLabel = "@@//Tests:ExampleTests.swift"
+        let mnemonic = "darwin_arm64-fastbuild"
+        var cquery = Analysis_CqueryResult()
+        cquery.configurations = [
+            .with {
+                $0.id = 1
+                $0.mnemonic = mnemonic
+            }
+        ]
+        cquery.results = [
+            .with {
+                $0.configurationID = 1
+                $0.target.type = .rule
+                $0.target.rule.name = label
+                $0.target.rule.ruleClass = "swift_test"
+                $0.target.rule.attribute = [
+                    .with {
+                        $0.name = "srcs"
+                        $0.type = .labelList
+                        $0.stringListValue = [sourceLabel]
+                    }
+                ]
+            },
+            .with {
+                $0.target.type = .sourceFile
+                $0.target.sourceFile.name = sourceLabel
+                $0.target.sourceFile.location = "\(Self.mockRootUri)/Tests/ExampleTests.swift:1:1"
+            },
+        ]
+
+        let parser = BazelTargetQuerierParserImpl()
+        let result = try parser.processCquery(
+            from: cquery.serializedData(),
+            testBundleRules: [],
+            supportedDependencyRuleTypes: DependencyRuleType.allCases,
+            supportedTopLevelRuleTypes: TopLevelRuleType.allCases,
+            rootUri: Self.mockRootUri,
+            workspaceName: Self.mockWorkspaceName,
+            executionRoot: Self.mockExecutionRoot,
+            toolchainPath: Self.mockToolchainPath,
+            outputPath: Self.mockOutputPath,
+            outputBase: Self.mockOutputBase
+        )
+
+        let target = try #require(result.buildTargets.first { $0.displayName == label })
+        #expect(target.tags.contains(.test))
+        #expect(result.testTargetToSourcesTargetMap[label] == target.id.uri)
+        let sources = try #require(result.bspURIsToSrcsMap[target.id.uri])
+        #expect(sources.sources.map(\.uri.stringValue) == ["file://\(Self.mockRootUri)/Tests/ExampleTests.swift"])
+
+        let analysis = try parser.processAquery(from: Data(), topLevelTargets: result.topLevelTargets)
+        let host = try #require(analysis.topLevelConfigMnemonicToInfoMap[mnemonic])
+        #expect(host.sdkName == "macosx")
+        #expect(host.cpuArch == "arm64")
+        #expect(host.minimumOsVersion == nil)
     }
 
     @Test
