@@ -35,7 +35,7 @@ struct ProcessedCqueryResult {
     /// Maps each BSP URI to the top-level labels that have it in their dependency graph.
     /// This is more precise than `configurationToTopLevelLabelsMap` which only matches by config mnemonic.
     let bspUriToTopLevelLabelsMap: [URI: [String]]
-    let testTargetToBundleTargetMap: [String: URI]
+    let testTargetToSourcesTargetMap: [String: URI]
     /// Set of top-level labels that have testonly = True in the cquery.
     let topLevelTestonlyLabels: Set<String>
 
@@ -111,7 +111,7 @@ struct ProcessedCqueryResult {
             configurationToTopLevelLabelsMap: configurationToTopLevelLabelsMap,
             bspUriToParentConfigMap: bspUriToParentConfigMap,
             bspUriToTopLevelLabelsMap: bspUriToTopLevelLabelsMap,
-            testTargetToBundleTargetMap: testTargetToBundleTargetMap,
+            testTargetToSourcesTargetMap: testTargetToSourcesTargetMap,
             topLevelTestonlyLabels: topLevelTestonlyLabels
         )
         return (result, invalidatedTargets)

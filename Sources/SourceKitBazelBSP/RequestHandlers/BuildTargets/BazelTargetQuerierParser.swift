@@ -168,7 +168,8 @@ final class BazelTargetQuerierParserImpl: BazelTargetQuerierParser {
                             topLevelLabelToConfigMap[label] = configuration
                         }
                     }
-                } else if kind == "alias" {
+                }
+                if kind == "alias" {
                     allAliases.append(target)
                 } else if kind == "filegroup" {
                     allFilegroups.append(target)
@@ -191,7 +192,7 @@ final class BazelTargetQuerierParserImpl: BazelTargetQuerierParser {
                     if isTestonly {
                         topLevelTestonlyLabels.insert(realTopLevelName)
                     }
-                } else {
+                } else if DependencyRuleType(rawValue: kind) != nil {
                     unfilteredDependencyTargets.append(configuredTarget)
                 }
             } else if target.type == .sourceFile {
@@ -363,7 +364,7 @@ final class BazelTargetQuerierParserImpl: BazelTargetQuerierParser {
 
             let isExternal = rule.name.isExternalBazelLabel()
             let tags: [BuildTargetTag] = {
-                var tags: [BuildTargetTag] = [.library]
+                var tags: [BuildTargetTag] = [ruleType == .swiftTest ? .test : .library]
                 if isExternal {
                     tags.append(.dependency)
                 }
@@ -434,13 +435,16 @@ final class BazelTargetQuerierParserImpl: BazelTargetQuerierParser {
 
         // This particular information is used later to infer which files
         // belong to which test targets. Used to power test tabs in IDE integrations.
-        var testTargetToBundleTargetMap: [String: URI] = [:]
+        var testTargetToSourcesTargetMap: [String: URI] = [:]
         for (testBundle, realTestTarget) in testBundleToRealNameMap {
             let targetHoldingSources = resolveAlias(label: testBundle, from: aliasToLabelMap)
             guard let targetUri = displayNameToURIMap[targetHoldingSources] else {
                 continue
             }
-            testTargetToBundleTargetMap[realTestTarget] = targetUri
+            testTargetToSourcesTargetMap[realTestTarget] = targetUri
+        }
+        for (label, kind, _) in topLevelTargets where kind == .swiftTest {
+            testTargetToSourcesTargetMap[label] = displayNameToURIMap[label]
         }
 
         return ProcessedCqueryResult(
@@ -453,7 +457,7 @@ final class BazelTargetQuerierParserImpl: BazelTargetQuerierParser {
             configurationToTopLevelLabelsMap: configurationToTopLevelLabelsMap,
             bspUriToParentConfigMap: bspUriToParentConfigMap,
             bspUriToTopLevelLabelsMap: bspUriToTopLevelLabelsMap,
-            testTargetToBundleTargetMap: testTargetToBundleTargetMap,
+            testTargetToSourcesTargetMap: testTargetToSourcesTargetMap,
             topLevelTestonlyLabels: topLevelTestonlyLabels
         )
     }
@@ -807,8 +811,8 @@ extension BazelTargetQuerierParserImpl {
         from mnemonic: String
     ) throws -> BazelTargetConfigurationInfo {
         let configComponents = mnemonic.components(separatedBy: "-")
-        // min15.0 -> 15.0
-        let minTargetArg = String(try configComponents.getIndexThrowing(4).dropFirst(3))
+        // A host configuration like darwin_arm64-fastbuild has no Apple transition or minimum version.
+        let minTargetArg = configComponents.first { $0.hasPrefix("min") }.map { String($0.dropFirst(3)) }
         // The first component contains the platform and arch info.
         // e.g darwin_arm64 -> (darwin, arm64)
         let cpuAndArch = try configComponents.getIndexThrowing(0)

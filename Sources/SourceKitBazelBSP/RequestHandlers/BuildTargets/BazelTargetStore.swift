@@ -379,7 +379,7 @@ extension BazelTargetStoreImpl {
         for (label, ruleType, configMnemonic) in topLevelTargets {
             let topLevelConfig = try topLevelConfigInfo(forConfigMnemonic: configMnemonic)
             let launchType: BazelTargetGraphReport.TopLevelTarget.LaunchType? = {
-                if ruleType.testBundleRule != nil {
+                if ruleType.testBundleRule != nil || ruleType == .swiftTest {
                     return .test
                 } else if !ruleType.isBuildTestRule {
                     return .app
@@ -389,9 +389,9 @@ extension BazelTargetStoreImpl {
             }()
             let testSources: [String]? = try {
                 guard launchType == .test else { return nil }
-                guard let bundleTarget = cqueryResult?.testTargetToBundleTargetMap[label] else { return nil }
-                let bundleTargetSrcs = try bazelTargetSrcs(forBSPURI: bundleTarget)
-                return bundleTargetSrcs.sources.map { $0.uri.stringValue }
+                guard let sourcesTarget = cqueryResult?.testTargetToSourcesTargetMap[label] else { return nil }
+                let targetSources = try bazelTargetSrcs(forBSPURI: sourcesTarget)
+                return targetSources.sources.map { $0.uri.stringValue }
             }()
             reportTopLevel.append(
                 .init(

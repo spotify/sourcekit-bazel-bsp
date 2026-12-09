@@ -17,6 +17,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import BazelProtobufBindings
 import BuildServerProtocol
 import Foundation
 import LanguageServerProtocol
@@ -27,6 +28,7 @@ import Testing
 
 @Suite
 struct BazelTargetCompilerArgsExtractorTests {
+    private static let mockRootUri = "/Users/user/Documents/demo-ios-project"
 
     let aqueryResult: ProcessedAqueryResult
     let helloWorldConfig: BazelTargetConfigurationInfo
@@ -42,7 +44,7 @@ struct BazelTargetCompilerArgsExtractorTests {
     }
 
     private static func makeMockExtractor() -> BazelTargetCompilerArgsExtractor {
-        let mockRootUri = "/Users/user/Documents/demo-ios-project"
+        let mockRootUri = Self.mockRootUri
         let mockDevDir = "/Applications/Xcode.app/Contents/Developer"
         let mockOutputPath = "/private/var/tmp/_bazel_user/hash123/execroot/__main__/bazel-out"
         let mockExecRoot = "/private/var/tmp/_bazel_user/hash123/execroot/__main__"
@@ -98,6 +100,58 @@ struct BazelTargetCompilerArgsExtractorTests {
             indexOutputPath: expectedIndexOutputPath
         )
         #expect(result == expectedSwiftResult)
+    }
+
+    @Test(arguments: [false, true])
+    func selectsSwiftTestCompileActionForRequestedSource(usesAbsolutePath: Bool) throws {
+        let label = "//Tests:ExampleTests"
+        let relativePath = "Tests/ExampleTests.swift"
+        let absolutePath = "\(Self.mockRootUri)/\(relativePath)"
+        let sourceArgument = usesAbsolutePath ? absolutePath : relativePath
+        var graph = Analysis_ActionGraphContainer()
+        graph.targets = [
+            .with {
+                $0.id = 1
+                $0.label = label
+            }
+        ]
+        graph.configuration = [
+            .with {
+                $0.id = 1
+                $0.mnemonic = helloWorldConfig.configurationName
+            }
+        ]
+        graph.actions = [
+            .with {
+                $0.targetID = 1
+                $0.configurationID = 1
+                $0.mnemonic = "SwiftCompile"
+                $0.arguments = ["worker", "swiftc", "-module-name", "DiscoveryRunner", "Runner.swift"]
+            },
+            .with {
+                $0.targetID = 1
+                $0.configurationID = 1
+                $0.mnemonic = "SwiftCompile"
+                $0.arguments = ["worker", "swiftc", "-module-name", "ExampleTests", sourceArgument]
+            },
+        ]
+        let analysis = try BazelTargetQuerierParserImpl().processAquery(
+            from: graph.serializedData(),
+            topLevelTargets: [(label, .swiftTest, helloWorldConfig.configurationName)]
+        )
+
+        let args = try Self.makeMockExtractor().extractCompilerArgs(
+            fromAquery: analysis,
+            forTarget: BazelTargetPlatformInfo(
+                label: label,
+                topLevelParentLabel: label,
+                topLevelParentConfig: helloWorldConfig
+            ),
+            withStrategy: .swiftModule(URI(filePath: absolutePath, isDirectory: false)),
+            indexOutputPath: nil
+        )
+        #expect(args.contains("ExampleTests"))
+        #expect(!args.contains("DiscoveryRunner"))
     }
 
     @Test

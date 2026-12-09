@@ -30,10 +30,11 @@ public enum DependencyRuleType: String, CaseIterable, ExpressibleByArgument, Sen
     case swiftLibrary = "swift_library"
     case objcLibrary = "objc_library"
     case ccLibrary = "cc_library"
+    case swiftTest = "swift_test"
 
     var compileMnemonic: String {
         switch self {
-        case .swiftLibrary: return "SwiftCompile"
+        case .swiftLibrary, .swiftTest: return "SwiftCompile"
         case .objcLibrary: return "ObjcCompile"
         case .ccLibrary: return "CppCompile"
         }
@@ -41,7 +42,7 @@ public enum DependencyRuleType: String, CaseIterable, ExpressibleByArgument, Sen
 
     var language: Language {
         switch self {
-        case .swiftLibrary: return .swift
+        case .swiftLibrary, .swiftTest: return .swift
         case .objcLibrary: return .objective_c
         case .ccLibrary: return .cpp
         }

@@ -240,7 +240,21 @@ final class BazelTargetCompilerArgsExtractor {
         }
         let contentBeingQueried: String
         switch strategy {
-        case .swiftModule(_), .cHeader:
+        case .swiftModule(let uri):
+            contentBeingQueried = bazelTarget
+            // swift_test compiles both its sources and a generated runner under the same label.
+            if candidateActions.count > 1, let absolutePath = uri.fileURL?.path {
+                let relativePath = [config.rootUri, config.outputBase].lazy
+                    .map { $0 + "/" }
+                    .first { absolutePath.hasPrefix($0) }
+                    .map { String(absolutePath.dropFirst($0.count)) }
+                candidateActions = candidateActions.filter { action in
+                    action.mnemonic == "SwiftCompile"
+                        && (action.arguments.contains(absolutePath)
+                            || relativePath.map { action.arguments.contains($0) } == true)
+                }
+            }
+        case .cHeader:
             contentBeingQueried = bazelTarget
         case .cImpl(let relativePath, _):
             // For C, we need to additionally filter for the action containing the specific file we're looking at.

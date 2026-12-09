@@ -73,7 +73,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 
@@ -134,7 +134,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 
@@ -200,7 +200,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 
@@ -279,7 +279,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 
@@ -361,7 +361,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 
@@ -431,7 +431,7 @@ struct ProcessedCqueryResultTests {
             configurationToTopLevelLabelsMap: [:],
             bspUriToParentConfigMap: [:],
             bspUriToTopLevelLabelsMap: [:],
-            testTargetToBundleTargetMap: [:],
+            testTargetToSourcesTargetMap: [:],
             topLevelTestonlyLabels: []
         )
 

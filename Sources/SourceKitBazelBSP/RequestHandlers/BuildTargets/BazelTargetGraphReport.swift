@@ -48,7 +48,7 @@ struct BazelTargetGraphReport: Codable, Equatable {
     struct Configuration: Codable, Equatable {
         let mnemonic: String
         let platform: String
-        let minimumOsVersion: String
+        let minimumOsVersion: String?
         let cpuArch: String
         let sdkName: String
     }
