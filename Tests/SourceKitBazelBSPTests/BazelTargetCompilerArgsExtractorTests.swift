@@ -17,6 +17,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import BazelProtobufBindings
 import BuildServerProtocol
 import Foundation
 import LanguageServerProtocol
@@ -41,11 +42,13 @@ struct BazelTargetCompilerArgsExtractorTests {
         self.aqueryResult = aqueryResult
     }
 
-    private static func makeMockExtractor() -> BazelTargetCompilerArgsExtractor {
+    private static func makeMockExtractor(
+        executionRoot: String = "/private/var/tmp/_bazel_user/hash123/execroot/__main__",
+        xcodeVersion: String = "17B100"
+    ) -> BazelTargetCompilerArgsExtractor {
         let mockRootUri = "/Users/user/Documents/demo-ios-project"
         let mockDevDir = "/Applications/Xcode.app/Contents/Developer"
         let mockOutputPath = "/private/var/tmp/_bazel_user/hash123/execroot/__main__/bazel-out"
-        let mockExecRoot = "/private/var/tmp/_bazel_user/hash123/execroot/__main__"
         let mockOutputBase = "/private/var/tmp/_bazel_user/hash123"
         let mockDevToolchainPath = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain"
         let iosSimSdk =
@@ -53,7 +56,6 @@ struct BazelTargetCompilerArgsExtractorTests {
         let mockSdkRootPaths = [
             "iphonesimulator": iosSimSdk
         ]
-        let mockXcodeVersion = "17B100"
         let config = InitializedServerConfig(
             baseConfig: BaseServerConfig(
                 bazelWrapper: "bazel",
@@ -67,9 +69,9 @@ struct BazelTargetCompilerArgsExtractorTests {
             outputPath: mockOutputPath,
             originalOutputPath: mockOutputPath,
             devDir: mockDevDir,
-            xcodeVersion: mockXcodeVersion,
+            xcodeVersion: xcodeVersion,
             devToolchainPath: mockDevToolchainPath,
-            executionRoot: mockExecRoot,
+            executionRoot: executionRoot,
             sdkRootPaths: mockSdkRootPaths
         )
         let extractor = BazelTargetCompilerArgsExtractor(
@@ -248,6 +250,134 @@ struct BazelTargetCompilerArgsExtractorTests {
             )
         }
         #expect(error?.localizedDescription == "Target //HelloWorld:SomethingElseLib not found in the aquery output.")
+    }
+
+    @Test(arguments: ["27.2.0.27B52", ""])
+    func explicitModulesCreateDeveloperDirectorySymlink(xcodeVersion: String) throws {
+        let executionRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: executionRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: executionRoot) }
+
+        let extractor = Self.makeMockExtractor(executionRoot: executionRoot.path, xcodeVersion: "27B52")
+        let aquery = try explicitModulesAquery(xcodeVersion: xcodeVersion)
+        let suffix = xcodeVersion.isEmpty ? "" : "_27_2_0_27B52"
+        let link = executionRoot.appendingPathComponent("__bazel_developer_dir" + suffix)
+
+        let args = try extractSwiftArgs(using: extractor, from: aquery)
+
+        #expect(
+            try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
+                == "/Applications/Xcode.app/Contents/Developer"
+        )
+        #expect(args.contains("-explicit-swift-module-map-file"))
+        #expect(args.contains("-fno-implicit-modules"))
+        #expect(
+            args.contains(
+                "/private/var/tmp/_bazel_user/hash123/execroot/__main__/bazel-out/HelloWorld.swift-explicit-module-map.json"
+            )
+        )
+
+        // An existing worker-created link is reusable. A later request must also repair
+        // a missing link even when its compiler arguments are already cached.
+        #expect(try extractSwiftArgs(using: extractor, from: aquery) == args)
+
+        try FileManager.default.removeItem(at: link)
+
+        #expect(try extractSwiftArgs(using: extractor, from: aquery) == args)
+        #expect(
+            try FileManager.default.destinationOfSymbolicLink(atPath: link.path)
+                == "/Applications/Xcode.app/Contents/Developer"
+        )
+    }
+
+    @Test(arguments: [true, false])
+    func explicitModulesPreserveConflictingPaths(existingSymlink: Bool) throws {
+        let executionRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: executionRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: executionRoot) }
+
+        let link = executionRoot.appendingPathComponent("__bazel_developer_dir_27_2_0_27B52")
+        if existingSymlink {
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/another/Xcode")
+        } else {
+            try "preserve this file".write(to: link, atomically: true, encoding: .utf8)
+        }
+
+        let extractor = Self.makeMockExtractor(executionRoot: executionRoot.path, xcodeVersion: "27B52")
+        let aquery = try explicitModulesAquery(xcodeVersion: "27.2.0.27B52")
+
+        #expect(throws: BazelTargetCompilerArgsExtractorError.self) {
+            try extractSwiftArgs(using: extractor, from: aquery)
+        }
+
+        if existingSymlink {
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "/another/Xcode")
+        } else {
+            #expect(try String(contentsOf: link, encoding: .utf8) == "preserve this file")
+        }
+    }
+
+    @Test
+    func explicitModulesRejectMismatchedXcodeBeforeCreatingSymlink() throws {
+        let executionRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: executionRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: executionRoot) }
+
+        let extractor = Self.makeMockExtractor(executionRoot: executionRoot.path, xcodeVersion: "27C47")
+        let aquery = try explicitModulesAquery(xcodeVersion: "27.2.0.27B52")
+
+        let error = #expect(throws: BazelTargetCompilerArgsExtractorError.self) {
+            try extractSwiftArgs(using: extractor, from: aquery)
+        }
+
+        #expect(
+            error?.localizedDescription
+                == "Bazel requires Xcode 27.2.0.27B52, but the selected Xcode build is 27C47. Select the matching Xcode and restart the BSP."
+        )
+        #expect(try FileManager.default.contentsOfDirectory(atPath: executionRoot.path).isEmpty)
+    }
+
+    private func explicitModulesAquery(xcodeVersion: String) throws -> ProcessedAqueryResult {
+        let target = try #require(aqueryResult.targets["//HelloWorld:HelloWorldLib"])
+        var actions = aqueryResult.actions
+        var action = try #require(actions[target.id]?.first)
+        action.arguments += [
+            "-Xfrontend",
+            "-explicit-swift-module-map-file",
+            "-Xfrontend",
+            "bazel-out/HelloWorld.swift-explicit-module-map.json",
+            "-Xcc",
+            "-fno-implicit-modules",
+        ]
+
+        var version = Analysis_KeyValuePair()
+        version.key = "XCODE_VERSION_OVERRIDE"
+        version.value = xcodeVersion
+        action.environmentVariables = xcodeVersion.isEmpty ? [] : [version]
+        actions[target.id] = [action]
+
+        return ProcessedAqueryResult(
+            targets: aqueryResult.targets,
+            actions: actions,
+            configurations: aqueryResult.configurations,
+            topLevelConfigMnemonicToInfoMap: aqueryResult.topLevelConfigMnemonicToInfoMap
+        )
+    }
+
+    private func extractSwiftArgs(
+        using extractor: BazelTargetCompilerArgsExtractor,
+        from aquery: ProcessedAqueryResult
+    ) throws -> [String] {
+        return try extractor.extractCompilerArgs(
+            fromAquery: aquery,
+            forTarget: BazelTargetPlatformInfo(
+                label: "//HelloWorld:HelloWorldLib",
+                topLevelParentLabel: "//HelloWorld:HelloWorld",
+                topLevelParentConfig: helloWorldConfig
+            ),
+            withStrategy: .swiftModule(URI(filePath: "/HelloWorld.swift", isDirectory: false)),
+            indexOutputPath: nil
+        )
     }
 
 }

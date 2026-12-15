@@ -35,6 +35,8 @@ enum BazelTargetCompilerArgsExtractorError: Error, LocalizedError {
     case unsupportedLanguage(String, String, String)
     case shouldNeverHappen(String)
     case relevantTargetActionsNotFound(String)
+    case developerDirSymlinkConflict(String, String)
+    case xcodeVersionMismatch(String, String)
 
     var errorDescription: String? {
         switch self {
@@ -52,6 +54,11 @@ enum BazelTargetCompilerArgsExtractorError: Error, LocalizedError {
                 "Was requested to extract compiler args for an unsupported language: \(language) (file: \(file), target: \(target))"
         case .shouldNeverHappen(let message):
             return "Triggered a code block that should have never happened! \(message)"
+        case .developerDirSymlinkConflict(let path, let devDir):
+            return "Expected \(path) to be a symlink to \(devDir). Refusing to replace the existing path."
+        case .xcodeVersionMismatch(let actionVersion, let selectedBuild):
+            return
+                "Bazel requires Xcode \(actionVersion), but the selected Xcode build is \(selectedBuild). Select the matching Xcode and restart the BSP."
         }
     }
 }
@@ -140,25 +147,28 @@ final class BazelTargetCompilerArgsExtractor {
         )
 
         logger.debug("Fetching compiler args for \(cacheKey, privacy: .public)")
-        if let cached = argsCache[cacheKey] {
-            logger.debug("Returning cached results")
-            return cached
-        }
 
-        // First, determine the SDK root based on the platform the target is built for.
-        let platformSdk = platformInfo.topLevelParentConfig.sdkName
-        guard let sdkRoot: String = config.sdkRootPaths[platformSdk] else {
-            throw BazelTargetCompilerArgsExtractorError.sdkRootNotFound(platformSdk)
-        }
-
-        // Then, find the target compilation step that matches the parent data.
         let targetAction = try getTargetAction(
             forTarget: platformInfo,
             fromAquery: aquery,
             strategy: strategy
         )
 
-        // Then, extract the compiler arguments for the target file from the resulting aquery.
+        // SourceKit needs the rules_swift worker's Xcode alias even when arguments are cached.
+        try setupDeveloperDirSymlink(for: targetAction)
+
+        if let cached = argsCache[cacheKey] {
+            logger.debug("Returning cached results")
+            return cached
+        }
+
+        // Determine the SDK root based on the platform the target is built for.
+        let platformSdk = platformInfo.topLevelParentConfig.sdkName
+        guard let sdkRoot: String = config.sdkRootPaths[platformSdk] else {
+            throw BazelTargetCompilerArgsExtractorError.sdkRootNotFound(platformSdk)
+        }
+
+        // Extract the compiler arguments for the target file from the resulting aquery.
         let processedArgs = _processCompilerArguments(
             rawArguments: targetAction.arguments,
             sdkRoot: sdkRoot,
@@ -262,6 +272,41 @@ final class BazelTargetCompilerArgsExtractor {
             throw BazelTargetCompilerArgsExtractorError.multipleTargetActions(contentBeingQueried, target.id)
         }
         return candidateActions[0]
+    }
+
+    private func setupDeveloperDirSymlink(for action: Analysis_Action) throws {
+        guard action.arguments.contains("-explicit-swift-module-map-file") else {
+            return
+        }
+
+        // The action's Xcode version includes the build number; config.xcodeVersion only has the build number.
+        let xcodeVersion = action.environmentVariables.first { $0.key == "XCODE_VERSION_OVERRIDE" }?.value ?? ""
+        if let xcodeBuild = xcodeVersion.split(separator: ".").last,
+            xcodeBuild.contains(where: { $0.isLetter }), xcodeBuild != config.xcodeVersion
+        {
+            throw BazelTargetCompilerArgsExtractorError.xcodeVersionMismatch(xcodeVersion, config.xcodeVersion)
+        }
+
+        // Match the alias name used by the rules_swift worker and SDK scanner.
+        let suffix = xcodeVersion.isEmpty ? "" : "_" + xcodeVersion.replacingOccurrences(of: ".", with: "_")
+        let symlinkPath = config.executionRoot + "/__bazel_developer_dir" + suffix
+        let devDir = URL(fileURLWithPath: config.devDir).standardizedFileURL
+
+        do {
+            try FileManager.default.createSymbolicLink(atPath: symlinkPath, withDestinationPath: devDir.path)
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            // A local worker or another request may have created the same link.
+            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: symlinkPath) {
+                let executionRoot = URL(fileURLWithPath: config.executionRoot, isDirectory: true)
+                let existingDevDir = URL(fileURLWithPath: destination, relativeTo: executionRoot)
+                if existingDevDir.resolvingSymlinksInPath() == devDir.resolvingSymlinksInPath() {
+                    return
+                }
+            }
+
+            // Preserve conflicting paths; compiled Clang modules may still be using the alias.
+            throw BazelTargetCompilerArgsExtractorError.developerDirSymlinkConflict(symlinkPath, devDir.path)
+        }
     }
 
     func clearCache() {

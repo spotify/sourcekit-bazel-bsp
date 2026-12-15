@@ -29,6 +29,14 @@ message Action {
 
   // The command line arguments of the action.
   repeated string arguments = 6;
+
+  // The list of environment variables to be set before executing the command.
+  repeated KeyValuePair environment_variables = 7;
+}
+
+message KeyValuePair {
+  string key = 1;
+  string value = 2;
 }
 
 // Represents a single target (without configuration information) that is

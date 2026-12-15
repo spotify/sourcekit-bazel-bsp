@@ -60,6 +60,23 @@ public struct Analysis_Action: Sendable {
   /// The command line arguments of the action.
   public var arguments: [String] = []
 
+  /// The list of environment variables to be set before executing the command.
+  public var environmentVariables: [Analysis_KeyValuePair] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public struct Analysis_KeyValuePair: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var key: String = String()
+
+  public var value: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -189,7 +206,7 @@ extension Analysis_ActionGraphContainer: SwiftProtobuf.Message, SwiftProtobuf._M
 
 extension Analysis_Action: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Action"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}target_id\0\u{2}\u{3}mnemonic\0\u{3}configuration_id\0\u{1}arguments\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}target_id\0\u{2}\u{3}mnemonic\0\u{3}configuration_id\0\u{1}arguments\0\u{3}environment_variables\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -201,6 +218,7 @@ extension Analysis_Action: SwiftProtobuf.Message, SwiftProtobuf._MessageImplemen
       case 4: try { try decoder.decodeSingularStringField(value: &self.mnemonic) }()
       case 5: try { try decoder.decodeSingularUInt32Field(value: &self.configurationID) }()
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.arguments) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.environmentVariables) }()
       default: break
       }
     }
@@ -219,6 +237,9 @@ extension Analysis_Action: SwiftProtobuf.Message, SwiftProtobuf._MessageImplemen
     if !self.arguments.isEmpty {
       try visitor.visitRepeatedStringField(value: self.arguments, fieldNumber: 6)
     }
+    if !self.environmentVariables.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.environmentVariables, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -227,6 +248,42 @@ extension Analysis_Action: SwiftProtobuf.Message, SwiftProtobuf._MessageImplemen
     if lhs.mnemonic != rhs.mnemonic {return false}
     if lhs.configurationID != rhs.configurationID {return false}
     if lhs.arguments != rhs.arguments {return false}
+    if lhs.environmentVariables != rhs.environmentVariables {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+extension Analysis_KeyValuePair: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".KeyValuePair"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}key\0\u{1}value\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.key) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.value) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.key.isEmpty {
+      try visitor.visitSingularStringField(value: self.key, fieldNumber: 1)
+    }
+    if !self.value.isEmpty {
+      try visitor.visitSingularStringField(value: self.value, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Analysis_KeyValuePair, rhs: Analysis_KeyValuePair) -> Bool {
+    if lhs.key != rhs.key {return false}
+    if lhs.value != rhs.value {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
