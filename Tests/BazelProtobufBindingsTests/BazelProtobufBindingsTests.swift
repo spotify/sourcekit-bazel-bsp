@@ -99,5 +99,6 @@ struct BazelProtobufBindingsTests {
         ]
 
         #expect(actual == expected)
+        #expect(action.environmentVariables.first { $0.key == "XCODE_VERSION_OVERRIDE" }?.value == "26.1.1.17B100")
     }
 }

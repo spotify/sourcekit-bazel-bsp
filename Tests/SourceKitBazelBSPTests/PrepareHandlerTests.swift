@@ -68,7 +68,7 @@ struct PrepareHandlerTests {
         let (handler, commandRunner, _, rootUri) = Self.makeHandler()
 
         let expectedCommand =
-            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld --foo --remote_download_regex=\'.*\\.indexstore/.*|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|swift|swiftdoc|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
+            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld --foo --remote_download_regex=\'.*\\.indexstore/.*|.*\\.swift-explicit-module-map\\.json$|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|pcm|swift|swiftdoc|swiftinterface|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
         commandRunner.setResponse(for: expectedCommand, cwd: rootUri, response: "")
 
         let semaphore = DispatchSemaphore(value: 0)
@@ -86,11 +86,28 @@ struct PrepareHandlerTests {
         #expect(ranCommands[0].cwd == rootUri)
     }
 
+    @Test(arguments: [
+        ("bazel-out/bin/Dependency.swift.pcm", true),
+        ("bazel-out/bin/Dependency.swiftinterface", true),
+        ("bazel-out/bin/Library.swift-explicit-module-map.json", true),
+        ("bazel-out/bin/Dependency.swiftmodule", true),
+        ("bazel-out/bin/Library.indexstore/v5/records/record", true),
+        ("bazel-out/bin/unrelated.json", false),
+        ("bazel-out/bin/Dependency.swift.pcm.extra", false),
+    ])
+    func downloadsIndexingDependencies(path: String, expected: Bool) throws {
+        let flag = try #require(PrepareHandler.additionalBuildFlags.first)
+        let pattern = String(flag.dropFirst("--remote_download_regex='".count).dropLast())
+        let regex = try Regex(pattern)
+
+        #expect((path.firstMatch(of: regex) != nil) == expected)
+    }
+
     func buildWithMultipleTargets() throws {
         let (handler, commandRunner, baseConfig, rootUri) = Self.makeHandler()
 
         let expectedCommand =
-            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld //HelloWorld2:HelloWorld2 --remote_download_regex=\'.*\\.indexstore/.*|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|swift|swiftdoc|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
+            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld //HelloWorld2:HelloWorld2 --remote_download_regex=\'.*\\.indexstore/.*|.*\\.swift-explicit-module-map\\.json$|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|pcm|swift|swiftdoc|swiftinterface|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
         commandRunner.setResponse(for: expectedCommand, response: "Build completed")
 
         let semaphore = DispatchSemaphore(value: 0)
@@ -111,7 +128,7 @@ struct PrepareHandlerTests {
         let (handler, commandRunner, _, rootUri) = Self.makeHandler()
 
         let expectedCommand =
-            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld --foo --remote_download_regex=\'.*\\.indexstore/.*|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|swift|swiftdoc|swiftmodule|swiftsourceinfo|yaml)$\' --config=index && bazel --output_base=/tmp/output_base --preemptible build //HelloWorld2:HelloWorld2 --bar --remote_download_regex=\'.*\\.indexstore/.*|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|swift|swiftdoc|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
+            "bazel --output_base=/tmp/output_base --preemptible build //HelloWorld:HelloWorld --foo --remote_download_regex=\'.*\\.indexstore/.*|.*\\.swift-explicit-module-map\\.json$|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|pcm|swift|swiftdoc|swiftinterface|swiftmodule|swiftsourceinfo|yaml)$\' --config=index && bazel --output_base=/tmp/output_base --preemptible build //HelloWorld2:HelloWorld2 --bar --remote_download_regex=\'.*\\.indexstore/.*|.*\\.swift-explicit-module-map\\.json$|.*\\.(a|cfg|c|C|cc|cl|cpp|cu|cxx|c++|def|h|H|hh|hpp|hxx|h++|hmap|ilc|inc|inl|ipp|tcc|tlh|tli|tpp|m|modulemap|mm|pch|pcm|swift|swiftdoc|swiftinterface|swiftmodule|swiftsourceinfo|yaml)$\' --config=index"
         commandRunner.setResponse(for: expectedCommand, response: "Build completed")
 
         let semaphore = DispatchSemaphore(value: 0)
